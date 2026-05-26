@@ -1,29 +1,16 @@
 import { pgTable, uuid, text, varchar, integer, boolean, timestamp, jsonb, pgEnum } from 'drizzle-orm/pg-core';
-import { relations } from 'drizzle-orm';
+import { relations, sql } from 'drizzle-orm';
 
-// Enums
+// ─── Enums ────────────────────────────────────────────────────────────────────
 export const employmentTypeEnum = pgEnum('employment_type', ['FULL_TIME', 'PART_TIME', 'CONTRACT', 'INTERNSHIP']);
-export const jobStatusEnum = pgEnum('job_status', ['BOOKMARKED', 'APPLIED', 'INTERVIEWING', 'OFFER', 'REJECTED', 'EXPIRED']);
-export const outreachStatusEnum = pgEnum('outreach_status', ['TO_CONTACT', 'COLD_SENT', 'REPLIED', 'NOT_INTERESTED']);
-export const applicationStageEnum = pgEnum('application_stage', ['APPLIED', 'PHONE_SCREEN', 'TAKE_HOME', 'ONSITE', 'OFFER', 'REJECTED']);
-export const matchCategoryEnum = pgEnum('match_category', ['HIGH_MATCH', 'MEDIUM_MATCH', 'STRETCH_ROLE', 'LOW_MATCH']);
 export const scrapeSessionStatusEnum = pgEnum('scrape_session_status', ['IN_PROGRESS', 'COMPLETED', 'FAILED']);
 
-// Companies Table
-export const companies = pgTable('companies', {
-  id: uuid('id').primaryKey().defaultRandom(),
-  name: text('name').notNull().unique(),
-  website: text('website'),
-  industry: varchar('industry', { length: 255 }),
-  size: varchar('size', { length: 50 }),
-  createdAt: timestamp('created_at').defaultNow().notNull(),
-});
+// ─── Tables ───────────────────────────────────────────────────────────────────
 
-// Jobs Table (Canonical)
 export const jobs = pgTable('jobs', {
   id: uuid('id').primaryKey().defaultRandom(),
   title: text('title').notNull(),
-  companyId: uuid('company_id').references(() => companies.id).notNull(),
+  companyName: text('company_name').notNull(),
   location: text('location').notNull(),
   isRemote: boolean('is_remote').default(false).notNull(),
   employmentType: employmentTypeEnum('employment_type'),
@@ -32,79 +19,81 @@ export const jobs = pgTable('jobs', {
   salaryMax: integer('salary_max'),
   currency: varchar('currency', { length: 10 }),
   description: text('description'),
-  skills: jsonb('skills'), // Array of strings
-  status: jobStatusEnum('status').default('BOOKMARKED').notNull(),
+  skills: jsonb('skills'),
+  careersPageUrl: text('careers_page_url'),
   createdAt: timestamp('created_at').defaultNow().notNull(),
   updatedAt: timestamp('updated_at').defaultNow().notNull(),
 });
 
-// Job Sources Table (For Deduplication)
 export const jobSources = pgTable('job_sources', {
   id: uuid('id').primaryKey().defaultRandom(),
   jobId: uuid('job_id').references(() => jobs.id, { onDelete: 'cascade' }).notNull(),
-  platform: varchar('platform', { length: 100 }).notNull(), // e.g. LinkedIn, Greenhouse
+  platform: varchar('platform', { length: 100 }).notNull(),
   originalUrl: text('original_url').notNull().unique(),
   applyUrl: text('apply_url'),
+  atsUrl: text('ats_url'),
+  recruiterUrl: text('recruiter_url'),
+  atsProvider: varchar('ats_provider', { length: 100 }),
+  postedDate: timestamp('posted_date'),
+  recruiterLinks: jsonb('recruiter_links'),
+  sourceJobId: varchar('source_job_id', { length: 100 }),
   scrapedAt: timestamp('scraped_at').defaultNow().notNull(),
 });
 
-// Recruiters Table
-export const recruiters = pgTable('recruiters', {
+export const resumes = pgTable('resumes', {
   id: uuid('id').primaryKey().defaultRandom(),
   name: text('name').notNull(),
-  companyId: uuid('company_id').references(() => companies.id),
-  linkedinUrl: text('linkedin_url'),
-  email: varchar('email', { length: 255 }),
-  createdAt: timestamp('created_at').defaultNow().notNull(),
-});
-
-// Resume Versions Table
-export const resumeVersions = pgTable('resume_versions', {
-  id: uuid('id').primaryKey().defaultRandom(),
-  name: text('name').notNull(),
-  fileUrl: text('file_url').notNull(),
-  targetRole: varchar('target_role', { length: 255 }),
-  createdAt: timestamp('created_at').defaultNow().notNull(),
-});
-
-// Resume Profiles Table
-export const resumeProfiles = pgTable('resume_profiles', {
-  id: uuid('id').primaryKey().defaultRandom(),
-  resumeVersionId: uuid('resume_version_id').references(() => resumeVersions.id, { onDelete: 'cascade' }).notNull(),
-  skills: jsonb('skills'),
-  tools: jsonb('tools'),
-  yearsOfExperience: integer('years_of_experience'),
-  industries: jsonb('industries'),
-  roleTitles: jsonb('role_titles'),
-  keywords: jsonb('keywords'),
-  education: jsonb('education'),
-  strengths: text('strengths'),
-  sponsorshipSuitability: text('sponsorship_suitability'),
-  preferredRoles: jsonb('preferred_roles'),
-  targetIndustries: jsonb('target_industries'),
+  scraperPresets: jsonb('scraper_presets').default(sql`'[]'::jsonb`).notNull(),
   createdAt: timestamp('created_at').defaultNow().notNull(),
   updatedAt: timestamp('updated_at').defaultNow().notNull(),
 });
 
-// Job Matches Table
-export const jobMatches = pgTable('job_matches', {
+export const resumeVersions = pgTable('resume_versions', {
   id: uuid('id').primaryKey().defaultRandom(),
-  jobId: uuid('job_id').references(() => jobs.id, { onDelete: 'cascade' }).notNull(),
-  resumeProfileId: uuid('resume_profile_id').references(() => resumeProfiles.id, { onDelete: 'cascade' }).notNull(),
-  matchScore: integer('match_score').notNull(),
-  matchCategory: matchCategoryEnum('match_category').notNull(),
-  missingSkills: jsonb('missing_skills'),
-  strengthAlignment: text('strength_alignment'),
-  sponsorshipMatch: text('sponsorship_match'),
-  analysisReasoning: text('analysis_reasoning'),
+  resumeId: uuid('resume_id').references(() => resumes.id, { onDelete: 'cascade' }).notNull(),
+  name: text('name').notNull(),
+  version: integer('version').default(1).notNull(),
+  fileUrl: text('file_url').notNull(),
+  targetRole: varchar('target_role', { length: 255 }),
+  createdAt: timestamp('created_at').defaultNow().notNull(),
+  updatedAt: timestamp('updated_at').defaultNow().notNull(),
+});
+
+export const parsedResumeData = pgTable('parsed_resume_data', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  resumeVersionId: uuid('resume_version_id').references(() => resumeVersions.id, { onDelete: 'cascade' }).notNull(),
+  rawText: text('raw_text'),
+  basicInfo: jsonb('basic_info'),
+  roles: jsonb('roles'),
+  skills: jsonb('skills'),
+  experience: jsonb('experience'),
+  education: jsonb('education'),
+  metadata: jsonb('metadata'),
+  keywords: jsonb('keywords'),
+  tags: jsonb('tags'),
+  createdAt: timestamp('created_at').defaultNow().notNull(),
+  updatedAt: timestamp('updated_at').defaultNow().notNull(),
+});
+
+export const userSkillDataset = pgTable('user_skill_dataset', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  skill: varchar('skill', { length: 255 }).notNull().unique(),
+  category: varchar('category', { length: 100 }),
   createdAt: timestamp('created_at').defaultNow().notNull(),
 });
 
-// Scrape Sessions Table
+export const userRoleDataset = pgTable('user_role_dataset', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  roleTitle: varchar('role_title', { length: 255 }).notNull().unique(),
+  createdAt: timestamp('created_at').defaultNow().notNull(),
+});
+
 export const scrapeSessions = pgTable('scrape_sessions', {
   id: uuid('id').primaryKey().defaultRandom(),
   status: scrapeSessionStatusEnum('status').default('IN_PROGRESS').notNull(),
-  resumeProfileId: uuid('resume_profile_id').references(() => resumeProfiles.id),
+  resumeProfileId: uuid('resume_profile_id').references(() => parsedResumeData.id),
+  presetName: text('preset_name'),
+  presetConfig: jsonb('preset_config'),
   sources: jsonb('sources'),
   jobsDiscovered: integer('jobs_discovered').default(0).notNull(),
   jobsMatched: integer('jobs_matched').default(0).notNull(),
@@ -114,59 +103,64 @@ export const scrapeSessions = pgTable('scrape_sessions', {
   updatedAt: timestamp('updated_at').defaultNow().notNull(),
 });
 
-// Applications Table
-export const applications = pgTable('applications', {
+export const scrapeLogs = pgTable('scrape_logs', {
   id: uuid('id').primaryKey().defaultRandom(),
-  jobId: uuid('job_id').references(() => jobs.id, { onDelete: 'cascade' }).notNull(),
-  resumeVersionId: uuid('resume_version_id').references(() => resumeVersions.id),
-  stage: applicationStageEnum('stage').default('APPLIED').notNull(),
-  appliedDate: timestamp('applied_date').defaultNow().notNull(),
-  notes: text('notes'),
+  sessionId: uuid('session_id').references(() => scrapeSessions.id, { onDelete: 'cascade' }).notNull(),
+  level: varchar('level', { length: 50 }).default('info').notNull(),
+  message: text('message').notNull(),
+  source: varchar('source', { length: 100 }),
+  createdAt: timestamp('created_at').defaultNow().notNull(),
+});
+
+export const sourceStatus = pgTable('source_status', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  platform: varchar('platform', { length: 100 }).unique().notNull(),
+  health: varchar('health', { length: 50 }).default('HEALTHY').notNull(),
+  status: varchar('status', { length: 50 }).default('IDLE').notNull(),
+  lastSuccessfulScrape: timestamp('last_successful_scrape'),
+  estimatedJobCount: integer('estimated_job_count').default(0).notNull(),
+  updatedAt: timestamp('updated_at').defaultNow().notNull(),
+});
+
+export const scrapeResults = pgTable('scrape_results', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  sessionId: uuid('session_id').references(() => scrapeSessions.id, { onDelete: 'cascade' }).notNull(),
+  title: text('title').notNull(),
+  companyName: text('company_name').notNull(),
+  location: text('location').notNull(),
+  isRemote: boolean('is_remote').default(false).notNull(),
+  originalUrl: text('original_url').notNull(),
+  platform: varchar('platform', { length: 100 }).notNull(),
+  description: text('description'),
+  status: varchar('status', { length: 50 }).default('PENDING').notNull(),
+  isDuplicate: boolean('is_duplicate').default(false).notNull(),
+  duplicateGroupId: uuid('duplicate_group_id'),
+  parsedMetadata: jsonb('parsed_metadata'),
+  applyUrl: text('apply_url'),
+  atsUrl: text('ats_url'),
+  recruiterUrl: text('recruiter_url'),
+  companyUrl: text('company_url'),
+  careersPageUrl: text('careers_page_url'),
+  postedDate: timestamp('posted_date'),
+  sourceJobId: varchar('source_job_id', { length: 100 }),
+  atsProvider: varchar('ats_provider', { length: 100 }),
+  recruiterLinks: jsonb('recruiter_links'),
   createdAt: timestamp('created_at').defaultNow().notNull(),
   updatedAt: timestamp('updated_at').defaultNow().notNull(),
 });
 
-// Outreach Logs Table
-export const outreachLogs = pgTable('outreach_logs', {
-  id: uuid('id').primaryKey().defaultRandom(),
-  recruiterId: uuid('recruiter_id').references(() => recruiters.id, { onDelete: 'cascade' }).notNull(),
-  jobId: uuid('job_id').references(() => jobs.id), // Optional: tied to a specific job
-  campaignName: text('campaign_name'),
-  status: outreachStatusEnum('status').default('TO_CONTACT').notNull(),
-  lastContactedAt: timestamp('last_contacted_at'),
-  notes: text('notes'),
-});
-
-// Checklist Templates Table
-export const checklistTemplates = pgTable('checklist_templates', {
+export const scrapePresets = pgTable('scrape_presets', {
   id: uuid('id').primaryKey().defaultRandom(),
   name: text('name').notNull(),
-  tasks: jsonb('tasks').notNull(), // Array of task definitions
+  config: jsonb('config').notNull(),
   createdAt: timestamp('created_at').defaultNow().notNull(),
+  updatedAt: timestamp('updated_at').defaultNow().notNull(),
 });
 
-// Analytics Snapshots Table
-export const analyticsSnapshots = pgTable('analytics_snapshots', {
-  id: uuid('id').primaryKey().defaultRandom(),
-  metricName: varchar('metric_name', { length: 100 }).notNull(),
-  value: integer('value').notNull(),
-  capturedAt: timestamp('captured_at').defaultNow().notNull(),
-});
+// ─── Relations ────────────────────────────────────────────────────────────────
 
-// Relations definitions for Drizzle queries (with syntax)
-export const companiesRelations = relations(companies, ({ many }) => ({
-  jobs: many(jobs),
-  recruiters: many(recruiters),
-}));
-
-export const jobsRelations = relations(jobs, ({ one, many }) => ({
-  company: one(companies, {
-    fields: [jobs.companyId],
-    references: [companies.id],
-  }),
+export const jobsRelations = relations(jobs, ({ many }) => ({
   sources: many(jobSources),
-  applications: many(applications),
-  jobMatches: many(jobMatches),
 }));
 
 export const jobSourcesRelations = relations(jobSources, ({ one }) => ({
@@ -176,56 +170,48 @@ export const jobSourcesRelations = relations(jobSources, ({ one }) => ({
   }),
 }));
 
-export const applicationsRelations = relations(applications, ({ one }) => ({
-  job: one(jobs, {
-    fields: [applications.jobId],
-    references: [jobs.id],
-  }),
-  resumeVersion: one(resumeVersions, {
-    fields: [applications.resumeVersionId],
-    references: [resumeVersions.id],
-  }),
+export const resumesRelations = relations(resumes, ({ many }) => ({
+  versions: many(resumeVersions),
 }));
 
-export const recruitersRelations = relations(recruiters, ({ one, many }) => ({
-  company: one(companies, {
-    fields: [recruiters.companyId],
-    references: [companies.id],
+export const resumeVersionsRelations = relations(resumeVersions, ({ one }) => ({
+  resume: one(resumes, {
+    fields: [resumeVersions.resumeId],
+    references: [resumes.id],
   }),
-  outreachLogs: many(outreachLogs),
-}));
-
-export const resumeVersionsRelations = relations(resumeVersions, ({ one, many }) => ({
-  profile: one(resumeProfiles, {
+  parsedData: one(parsedResumeData, {
     fields: [resumeVersions.id],
-    references: [resumeProfiles.resumeVersionId],
+    references: [parsedResumeData.resumeVersionId],
   }),
-  applications: many(applications),
 }));
 
-export const resumeProfilesRelations = relations(resumeProfiles, ({ one, many }) => ({
+export const parsedResumeDataRelations = relations(parsedResumeData, ({ one, many }) => ({
   resumeVersion: one(resumeVersions, {
-    fields: [resumeProfiles.resumeVersionId],
+    fields: [parsedResumeData.resumeVersionId],
     references: [resumeVersions.id],
   }),
-  jobMatches: many(jobMatches),
   scrapeSessions: many(scrapeSessions),
 }));
 
-export const jobMatchesRelations = relations(jobMatches, ({ one }) => ({
-  job: one(jobs, {
-    fields: [jobMatches.jobId],
-    references: [jobs.id],
+export const scrapeSessionsRelations = relations(scrapeSessions, ({ one, many }) => ({
+  resumeProfile: one(parsedResumeData, {
+    fields: [scrapeSessions.resumeProfileId],
+    references: [parsedResumeData.id],
   }),
-  resumeProfile: one(resumeProfiles, {
-    fields: [jobMatches.resumeProfileId],
-    references: [resumeProfiles.id],
+  logs: many(scrapeLogs),
+  results: many(scrapeResults),
+}));
+
+export const scrapeLogsRelations = relations(scrapeLogs, ({ one }) => ({
+  session: one(scrapeSessions, {
+    fields: [scrapeLogs.sessionId],
+    references: [scrapeSessions.id],
   }),
 }));
 
-export const scrapeSessionsRelations = relations(scrapeSessions, ({ one }) => ({
-  resumeProfile: one(resumeProfiles, {
-    fields: [scrapeSessions.resumeProfileId],
-    references: [resumeProfiles.id],
+export const scrapeResultsRelations = relations(scrapeResults, ({ one }) => ({
+  session: one(scrapeSessions, {
+    fields: [scrapeResults.sessionId],
+    references: [scrapeSessions.id],
   }),
 }));

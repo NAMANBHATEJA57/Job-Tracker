@@ -1,16 +1,27 @@
 import { InferSelectModel } from 'drizzle-orm';
-import { jobs, companies, jobSources, applications, recruiters, resumeVersions } from '@/lib/db/schema';
+import {
+  jobs, jobSources,
+  resumes, resumeVersions, parsedResumeData,
+  userSkillDataset, userRoleDataset,
+} from '@/lib/db/schema';
 
 export type Job = InferSelectModel<typeof jobs>;
-export type Company = InferSelectModel<typeof companies>;
 export type JobSource = InferSelectModel<typeof jobSources>;
-export type Application = InferSelectModel<typeof applications>;
-export type Recruiter = InferSelectModel<typeof recruiters>;
-export type ResumeVersion = InferSelectModel<typeof resumeVersions>;
 
-// The payload returned by the GET /api/jobs route with joined relations
+export type Resume = InferSelectModel<typeof resumes>;
+export type ResumeVersion = InferSelectModel<typeof resumeVersions>;
+export type ParsedResumeData = InferSelectModel<typeof parsedResumeData>;
+export type UserSkillDataset = InferSelectModel<typeof userSkillDataset>;
+export type UserRoleDataset = InferSelectModel<typeof userRoleDataset>;
+
 export type JobWithRelations = Job & {
-  company: Company;
   sources: JobSource[];
-  applications: Application[];
+};
+
+export type ResumeVersionWithParsed = ResumeVersion & {
+  parsedData: ParsedResumeData | null;
+};
+
+export type ResumeWithVersions = Resume & {
+  versions: ResumeVersionWithParsed[];
 };

@@ -7,6 +7,15 @@ export interface RawScrapedJob {
   isRemote?: boolean;
   originalUrl: string;
   platform: string;
+  applyUrl?: string;
+  atsUrl?: string;
+  recruiterUrl?: string;
+  companyUrl?: string;
+  careersPageUrl?: string;
+  postedDate?: Date;
+  sourceJobId?: string;
+  atsProvider?: string;
+  recruiterLinks?: { name?: string; url?: string }[];
 }
 
 export interface IScraperStrategy {
